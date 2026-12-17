@@ -3,6 +3,8 @@ package com.canteen.system;
 import com.canteen.admin.Admin;
 import com.canteen.admin.Staff;
 import com.canteen.customer.CustomerConsole;
+import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 public class CanteenSystem {
@@ -18,12 +20,12 @@ public class CanteenSystem {
         this.admin = new Admin();
         this.menuManager = new MenuManager();
         this.orderManager = new OrderManager();
-        this.customerConsole = new CustomerConsole(menuManager, orderManager, admin);
+        this.customerConsole = new CustomerConsole(menuManager, orderManager, admin, scanner);
         this.systemRunning = true;
     }
 
     public void start() {
-        while (systemRunning) {
+        while (systemRunning && scanner.hasNextLine()) {
             System.out.println("\n====================================");
             System.out.println("  COLLEGE CANTEEN MANAGEMENT SYSTEM  ");
             System.out.println("====================================");
@@ -32,17 +34,16 @@ public class CanteenSystem {
             System.out.println("3. Exit System");
             System.out.print("Enter your choice (1-3): ");
 
-            int choice = scanner.nextInt();
-            scanner.nextLine();
+            String choice = scanner.nextLine().trim();
 
             switch (choice) {
-                case 1:
-                    adminLogin();
+                case "1":
+                    handleSession(this::adminLogin);
                     break;
-                case 2:
-                    customerConsole.showWelcome();
+                case "2":
+                    handleSession(customerConsole::showWelcome);
                     break;
-                case 3:
+                case "3":
                     systemRunning = false;
                     System.out.println("System shutting down...");
                     break;
@@ -53,6 +54,15 @@ public class CanteenSystem {
         scanner.close();
     }
 
+    private void handleSession(Runnable session) {
+        try {
+            session.run();
+        } catch (NoSuchElementException e) {
+            if (scanner.hasNextLine()) throw e;
+            systemRunning = false;
+        }
+    }
+
     private void adminLogin() {
         System.out.print("\nEnter admin username: ");
         String username = scanner.nextLine();
@@ -60,7 +70,11 @@ public class CanteenSystem {
         String password = scanner.nextLine();
 
         if (admin.login(username, password)) {
-            adminMenu();
+            try {
+                adminMenu();
+            } finally {
+                admin.logout();
+            }
         } else {
             System.out.println("Invalid credentials. Access denied.");
         }
@@ -68,7 +82,7 @@ public class CanteenSystem {
 
     private void adminMenu() {
         boolean loggedIn = true;
-        while (loggedIn) {
+        while (loggedIn && scanner.hasNextLine()) {
             System.out.println("\n=== ADMIN MENU ===");
             System.out.println("1. Manage Staff");
             System.out.println("2. View Financial Reports");
@@ -76,26 +90,43 @@ public class CanteenSystem {
             System.out.println("4. Logout");
             System.out.print("Enter your choice (1-4): ");
 
-            int choice = scanner.nextInt();
-            scanner.nextLine();
+            String choice = scanner.nextLine().trim();
 
             switch (choice) {
-                case 1:
-                    manageStaff();
+                case "1":
+                    runAdminAction(this::manageStaff);
                     break;
-                case 2:
-                    viewFinancialReports();
+                case "2":
+                    runAdminAction(this::viewFinancialReports);
                     break;
-                case 3:
+                case "3":
                     viewAllOrders();
                     break;
-                case 4:
+                case "4":
                     loggedIn = false;
                     admin.logout();
                     break;
                 default:
                     System.out.println("Invalid choice.");
             }
+        }
+    }
+
+    private void runAdminAction(Runnable action) {
+        try {
+            action.run();
+        } catch (IllegalArgumentException e) {
+            System.out.println(e.getMessage());
+        }
+    }
+
+    private void printStaff(List<Staff> staff) {
+        System.out.printf("%-8s %-20s %-12s %-15s %-10s %s%n",
+            "ID", "NAME", "SHIFT", "CANTEEN", "ROLE", "DAILY WAGE");
+        for (Staff member : staff) {
+            System.out.printf("%-8s %-20s %-12s %-15s %-10s %.2f%n",
+                member.getId(), member.getName(), member.getWorkingHours(),
+                member.getCanteen(), member.getRole(), member.getDailyWage());
         }
     }
 
@@ -111,21 +142,20 @@ public class CanteenSystem {
         System.out.println("6. Back");
         System.out.print("Enter choice: ");
         
-        int choice = scanner.nextInt();
-        scanner.nextLine();
+        int choice = Integer.parseInt(scanner.nextLine().trim());
         
         switch(choice) {
             case 1:
-                admin.viewStaff();
+                printStaff(admin.getAllStaff());
                 break;
             case 2:
-                admin.viewStaffByCanteen("Main Canteen");
+                printStaff(admin.getStaffByCanteen("Main Canteen"));
                 break;
             case 3:
-                admin.viewStaffByCanteen("MBA Canteen");
+                printStaff(admin.getStaffByCanteen("MBA Canteen"));
                 break;
             case 4:
-                admin.viewStaffByCanteen("IT Canteen");
+                printStaff(admin.getStaffByCanteen("IT Canteen"));
                 break;
             case 5:
                 addNewStaff();
@@ -141,8 +171,7 @@ public class CanteenSystem {
         String name = scanner.nextLine();
         
         System.out.print("Select canteen (1-Main, 2-MBA, 3-IT): ");
-        int canteenChoice = scanner.nextInt();
-        scanner.nextLine();
+        int canteenChoice = Integer.parseInt(scanner.nextLine().trim());
         String prefix = "";
         String canteen = "";
         switch(canteenChoice) {
@@ -155,19 +184,23 @@ public class CanteenSystem {
                 canteen = "Main Canteen";
         }
         
-        String newId = admin.generateStaffId(prefix);
+        List<String> existingIds = admin.getAllStaff().stream().map(Staff::getId).toList();
+        int sequence = 1;
+        String newId = prefix + String.format("%03d", sequence);
+        while (existingIds.contains(newId)) {
+            newId = prefix + String.format("%03d", ++sequence);
+        }
         
         System.out.print("Enter shift (e.g., 7:00-15:00): ");
         String shift = scanner.nextLine();
         
         System.out.print("Enter daily wage: ₹");
-        double wage = scanner.nextDouble();
-        scanner.nextLine();
+        double wage = Double.parseDouble(scanner.nextLine().trim());
         
         System.out.print("Enter role (Manager/Cashier/Cook/etc.): ");
         String role = scanner.nextLine();
         
-        admin.addStaff(name, newId, shift, wage, role, canteen);
+        admin.addStaff(new Staff(name, newId, shift, wage, role, canteen));
         System.out.printf("%nSuccessfully added %s (%s) to %s staff!%n", 
             name, newId, canteen);
     }
@@ -183,8 +216,7 @@ public class CanteenSystem {
         System.out.println("5. Back");
         System.out.print("Enter choice: ");
         
-        int choice = scanner.nextInt();
-        scanner.nextLine();
+        int choice = Integer.parseInt(scanner.nextLine().trim());
         
         switch(choice) {
             case 1:
@@ -194,7 +226,7 @@ public class CanteenSystem {
                 System.out.printf("%-25s ₹%10.2f%n", "Staff Wages:", admin.getDailyWages());
                 System.out.printf("%-25s ₹%10.2f%n", "Other Expenses:", admin.getOtherExpenses());
                 System.out.println("──────────────────────────────────────");
-                System.out.printf("%-25s ₹%10.2f%n", "Total Expenditure:", admin.getTotalExpenditure());
+                System.out.printf("%-25s ₹%10.2f%n", "Total Expenditure:", admin.getTotalExpenses());
                 System.out.printf("%-25s ₹%10.2f%n", "Daily Profit/Loss:", admin.getProfit());
                 System.out.println("──────────────────────────────────────");
                 break;
@@ -205,17 +237,17 @@ public class CanteenSystem {
                 System.out.printf("%-15s %12s%n", "CANTEEN", "DAILY WAGES");
                 System.out.println("──────────────────────────────────────");
                 System.out.printf("%-15s ₹%10.2f%n", "Main Canteen", 
-                    admin.getStaffList().stream()
+                    admin.getAllStaff().stream()
                         .filter(s -> s.getCanteen().equals("Main Canteen"))
                         .mapToDouble(Staff::getDailyWage)
                         .sum());
                 System.out.printf("%-15s ₹%10.2f%n", "MBA Canteen", 
-                    admin.getStaffList().stream()
+                    admin.getAllStaff().stream()
                         .filter(s -> s.getCanteen().equals("MBA Canteen"))
                         .mapToDouble(Staff::getDailyWage)
                         .sum());
                 System.out.printf("%-15s ₹%10.2f%n", "IT Canteen", 
-                    admin.getStaffList().stream()
+                    admin.getAllStaff().stream()
                         .filter(s -> s.getCanteen().equals("IT Canteen"))
                         .mapToDouble(Staff::getDailyWage)
                         .sum());
@@ -225,18 +257,17 @@ public class CanteenSystem {
                 
             case 3:
                 System.out.print("Enter expense amount: ₹");
-                double amount = scanner.nextDouble();
-                scanner.nextLine();
+                double amount = Double.parseDouble(scanner.nextLine().trim());
                 System.out.print("Enter expense description: ");
                 String description = scanner.nextLine();
-                admin.addOtherExpense(amount);
+                admin.addExpense(amount, description);
                 System.out.printf("Added ₹%.2f for '%s' to expenses%n", amount, description);
                 break;
                 
             case 4:
                 System.out.println("\nREVENUE DETAILS");
                 System.out.println("──────────────────────────────────────");
-                System.out.printf("%-25s ₹%10.2f%n", "Total Orders:", admin.getAllOrderRecords().size());
+                System.out.printf("%-25s %10d%n", "Total Orders:", admin.getAllOrderRecords().size());
                 System.out.printf("%-25s ₹%10.2f%n", "Total Revenue:", admin.getTotalRevenue());
                 System.out.println("──────────────────────────────────────");
                 break;

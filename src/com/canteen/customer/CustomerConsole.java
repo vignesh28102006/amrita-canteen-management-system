@@ -9,19 +9,20 @@ import java.time.LocalTime;
 import java.util.*;
 
 public class CustomerConsole implements CustomerOperations {
-    private Scanner scanner;
-    private MenuManager menuManager;
-    private OrderManager orderManager;
-    private Admin admin;  // Add this field
-
-    // Update constructor to include Admin
+    private final Scanner scanner;
+    private final MenuManager menuManager;
+    private final OrderManager orderManager;
+    private final Admin admin;
     public CustomerConsole(MenuManager menuManager, OrderManager orderManager, Admin admin) {
-        this.scanner = new Scanner(System.in);
+        this(menuManager, orderManager, admin, new Scanner(System.in));
+    }
+
+    public CustomerConsole(MenuManager menuManager, OrderManager orderManager, Admin admin, Scanner scanner) {
+        this.scanner = scanner;
         this.menuManager = menuManager;
         this.orderManager = orderManager;
-        this.admin = admin;  // Initialize admin
+        this.admin = admin;
     }
-    // ... rest of the class
 
 
     @Override
@@ -37,8 +38,7 @@ public class CustomerConsole implements CustomerOperations {
         System.out.println("2. Faculty");
         System.out.print("Enter your choice (1-2): ");
 
-        int userType = scanner.nextInt();
-        scanner.nextLine();
+        int userType = readNumber();
 
         if (userType == 1) {
             handleStudentOrder();
@@ -85,8 +85,7 @@ public class CustomerConsole implements CustomerOperations {
         System.out.println("2. MBA Canteen");
         System.out.println("3. IT Canteen");
         System.out.print("Select canteen (1-3): ");
-        int canteenChoice = scanner.nextInt();
-        scanner.nextLine();
+        int canteenChoice = readNumber();
         
         String canteen = "";
         switch (canteenChoice) {
@@ -109,7 +108,7 @@ public class CustomerConsole implements CustomerOperations {
         boolean ordering = true;
         while (ordering) {
             System.out.print("\nEnter item number to order (0 to finish): ");
-            int itemChoice = scanner.nextInt();
+            int itemChoice = readNumber();
             if (itemChoice == 0) {
                 ordering = false;
                 continue;
@@ -122,7 +121,11 @@ public class CustomerConsole implements CustomerOperations {
             }
             
             System.out.print("Enter quantity: ");
-            int quantity = scanner.nextInt();
+            int quantity = readNumber();
+            if (quantity <= 0) {
+                System.out.println("Quantity must be positive.");
+                continue;
+            }
             
             MenuItem selectedItem = currentMenu[itemChoice - 1];
             orderItems.add(new OrderItem(selectedItem, quantity));
@@ -178,7 +181,17 @@ public class CustomerConsole implements CustomerOperations {
         System.out.println("╚══════════════════════════════════════════════════════════╝");
         
         // Add order to admin records
-        admin.addOrderToRecords(order, subtotal);
+        admin.recordCustomerOrder(order, subtotal);
+    }
+
+    private int readNumber() {
+        while (true) {
+            try {
+                return Integer.parseInt(scanner.nextLine().trim());
+            } catch (NumberFormatException e) {
+                System.out.print("Enter a whole number: ");
+            }
+        }
     }
 
     // Helper method for formatting
